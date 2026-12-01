@@ -1,7 +1,19 @@
 "use client";
 
-import React from "react";
-import { useSvg } from "../context/SvgContext";
+import React, { useState } from "react";
+import { useSvg, DownloadFormat } from "../context/SvgContext";
+
+const FORMATS: { value: DownloadFormat; label: string }[] = [
+  { value: "svg", label: "SVG" },
+  { value: "png", label: "PNG" },
+  { value: "jpeg", label: "JPG" },
+  { value: "webp", label: "WebP" },
+];
+
+const SCALES = [1, 2, 3, 4];
+
+const selectClass =
+  "p-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none";
 
 export const SvgEditor: React.FC = () => {
   const {
@@ -14,6 +26,11 @@ export const SvgEditor: React.FC = () => {
     handleDownload,
     loadExample
   } = useSvg();
+
+  const [format, setFormat] = useState<DownloadFormat>("svg");
+  const [scale, setScale] = useState(1);
+  const isRaster = format !== "svg";
+  const formatLabel = FORMATS.find((f) => f.value === format)?.label ?? "SVG";
 
   return (
     <div className="flex flex-col gap-6">
@@ -58,15 +75,45 @@ export const SvgEditor: React.FC = () => {
         />
       </div>
 
-      <div className="flex justify-center mt-4">
+      <div className="flex flex-wrap justify-center items-center gap-3 mt-4">
+        <label className="sr-only" htmlFor="download-format">Format</label>
+        <select
+          id="download-format"
+          className={selectClass}
+          value={format}
+          onChange={(e) => setFormat(e.target.value as DownloadFormat)}
+        >
+          {FORMATS.map((f) => (
+            <option key={f.value} value={f.value}>{f.label}</option>
+          ))}
+        </select>
+        {isRaster && (
+          <>
+            <label className="sr-only" htmlFor="download-scale">Scale</label>
+            <select
+              id="download-scale"
+              className={selectClass}
+              value={scale}
+              onChange={(e) => setScale(Number(e.target.value))}
+              title="Output size relative to the SVG's own width/height"
+            >
+              {SCALES.map((s) => (
+                <option key={s} value={s}>{s}x</option>
+              ))}
+            </select>
+          </>
+        )}
         <button
-          onClick={handleDownload}
-          className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+          onClick={() => handleDownload(format, scale)}
+          className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
           disabled={!svgCode.trim()}
         >
-          Download SVG
+          Download {formatLabel}
         </button>
       </div>
+      {format === "jpeg" && (
+        <p className="text-center text-xs text-gray-500 -mt-4">JPG has no transparency, so a white background is added.</p>
+      )}
 
       {svgCode && isValidSvg && (
         <div className="mt-8">

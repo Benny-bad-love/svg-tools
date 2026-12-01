@@ -1,7 +1,16 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { validateSvg as validateSvgUtil, downloadSvg, loadExampleSvg } from "../utils/svgUtils";
+import {
+  validateSvg as validateSvgUtil,
+  downloadSvg,
+  downloadRaster,
+  loadExampleSvg,
+  withExtension,
+  RasterFormat,
+} from "../utils/svgUtils";
+
+export type DownloadFormat = "svg" | RasterFormat;
 
 type SvgContextType = {
   svgCode: string;
@@ -12,7 +21,7 @@ type SvgContextType = {
   // SVG actions
   setSvgCode: (code: string) => void;
   setFileName: (name: string) => void;
-  handleDownload: () => Promise<void>;
+  handleDownload: (format?: DownloadFormat, scale?: number) => Promise<void>;
   loadExample: () => Promise<void>;
 };
 
@@ -32,9 +41,13 @@ export const SvgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [svgCode]);
 
   // SVG actions
-  const handleDownload = async () => {
+  const handleDownload = async (format: DownloadFormat = "svg", scale = 1) => {
     try {
-      await downloadSvg(svgCode, fileName, isValidSvg);
+      if (format === "svg") {
+        await downloadSvg(svgCode, withExtension(fileName, "svg"), isValidSvg);
+      } else {
+        await downloadRaster(svgCode, fileName, format, scale);
+      }
     } catch (error) {
       console.error("Download failed:", error);
     }
