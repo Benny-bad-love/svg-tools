@@ -1,180 +1,67 @@
 import { Collection, DragItem } from "../types";
+import { renumber } from "./collectionUtils";
 
 /**
- * Handle collection reordering
- * @param collections Current collections array
- * @param draggedId ID of dragged collection
- * @param dropId ID of drop target collection
- * @returns Updated collections array with reordered collections
+ * Moves the item with `draggedId` to the position of `dropId`.
+ * Returns a new array (or the original if nothing changed).
  */
-export const reorderCollections = (collections: Collection[], draggedId: string, dropId: string): Collection[] => {
-  if (draggedId === dropId) return collections;
+const moveById = <T extends { id: string; sortOrder: number }>(items: T[], draggedId: string, dropId: string): T[] => {
+  if (draggedId === dropId) return items;
+  const from = items.findIndex((i) => i.id === draggedId);
+  const to = items.findIndex((i) => i.id === dropId);
+  if (from === -1 || to === -1) return items;
 
-  const collectionsCopy = [...collections];
-  const draggedIndex = collectionsCopy.findIndex(c => c.id === draggedId);
-  const dropIndex = collectionsCopy.findIndex(c => c.id === dropId);
-
-  if (draggedIndex !== -1 && dropIndex !== -1) {
-    // Remove dragged item
-    const [removed] = collectionsCopy.splice(draggedIndex, 1);
-    // Insert at new position
-    collectionsCopy.splice(dropIndex, 0, removed);
-
-    // Update sort order
-    collectionsCopy.forEach((collection, index) => {
-      collection.sortOrder = index * 100; // Use multiplier to leave space between items
-    });
-
-    return collectionsCopy;
-  }
-
-  return collections;
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return renumber(next);
 };
 
-/**
- * Handle folder reordering within a collection
- * @param collections Current collections array
- * @param collectionId ID of the parent collection
- * @param draggedId ID of dragged folder
- * @param dropId ID of drop target folder
- * @returns Updated collections array with reordered folders
- */
+export const reorderCollections = (collections: Collection[], draggedId: string, dropId: string): Collection[] =>
+  moveById(collections, draggedId, dropId);
+
 export const reorderFolders = (
   collections: Collection[],
   collectionId: string,
   draggedId: string,
   dropId: string
-): Collection[] => {
-  if (draggedId === dropId) return collections;
+): Collection[] =>
+  collections.map((c) => (c.id === collectionId ? { ...c, folders: moveById(c.folders, draggedId, dropId) } : c));
 
-  const collectionsCopy = [...collections];
-  const collectionIndex = collectionsCopy.findIndex(c => c.id === collectionId);
-
-  if (collectionIndex !== -1) {
-    const foldersCopy = [...collectionsCopy[collectionIndex].folders];
-    const draggedIndex = foldersCopy.findIndex(f => f.id === draggedId);
-    const dropIndex = foldersCopy.findIndex(f => f.id === dropId);
-
-    if (draggedIndex !== -1 && dropIndex !== -1) {
-      // Remove dragged item
-      const [removed] = foldersCopy.splice(draggedIndex, 1);
-      // Insert at new position
-      foldersCopy.splice(dropIndex, 0, removed);
-
-      // Update sort order
-      foldersCopy.forEach((folder, index) => {
-        folder.sortOrder = index * 100; // Use multiplier to leave space between items
-      });
-
-      collectionsCopy[collectionIndex].folders = foldersCopy;
-      return collectionsCopy;
-    }
-  }
-
-  return collections;
-};
-
-/**
- * Handle SVG reordering within a folder
- * @param collections Current collections array
- * @param collectionId ID of the parent collection
- * @param folderId ID of the parent folder
- * @param draggedId ID of dragged SVG
- * @param dropId ID of drop target SVG
- * @returns Updated collections array with reordered SVGs
- */
 export const reorderSvgs = (
   collections: Collection[],
   collectionId: string,
   folderId: string,
   draggedId: string,
   dropId: string
-): Collection[] => {
-  if (draggedId === dropId) return collections;
-
-  const collectionsCopy = [...collections];
-  const collectionIndex = collectionsCopy.findIndex(c => c.id === collectionId);
-
-  if (collectionIndex !== -1) {
-    const folderIndex = collectionsCopy[collectionIndex].folders.findIndex(f => f.id === folderId);
-
-    if (folderIndex !== -1) {
-      const itemsCopy = [...collectionsCopy[collectionIndex].folders[folderIndex].items];
-      const draggedIndex = itemsCopy.findIndex(item => item.id === draggedId);
-      const dropIndex = itemsCopy.findIndex(item => item.id === dropId);
-
-      if (draggedIndex !== -1 && dropIndex !== -1) {
-        // Remove dragged item
-        const [removed] = itemsCopy.splice(draggedIndex, 1);
-        // Insert at new position
-        itemsCopy.splice(dropIndex, 0, removed);
-
-        // Update sort order
-        itemsCopy.forEach((item, index) => {
-          item.sortOrder = index * 100; // Use multiplier to leave space between items
-        });
-
-        collectionsCopy[collectionIndex].folders[folderIndex].items = itemsCopy;
-        return collectionsCopy;
-      }
-    }
-  }
-
-  return collections;
-};
+): Collection[] =>
+  collections.map((c) =>
+    c.id === collectionId
+      ? {
+          ...c,
+          folders: c.folders.map((f) => (f.id === folderId ? { ...f, items: moveById(f.items, draggedId, dropId) } : f)),
+        }
+      : c
+  );
 
 /**
- * Handle drop operation based on dragged and target items
- * @param collections Current collections array
- * @param draggedItem Item being dragged
- * @param dropItem Target drop item
- * @returns Updated collections array with reordered items
+ * Handle drop operation based on dragged and target items.
+ * Items can only be reordered among siblings of the same type.
  */
-export const handleDrop = (
-  collections: Collection[],
-  draggedItem: DragItem,
-  dropItem: DragItem
-): Collection[] => {
-  if (!draggedItem || !dropItem) return collections;
+export const handleDrop = (collections: Collection[], draggedItem: DragItem, dropItem: DragItem): Collection[] => {
+  if (draggedItem.type !== dropItem.type || draggedItem.id === dropItem.id) return collections;
+  if ((draggedItem.parentId ?? "") !== (dropItem.parentId ?? "")) return collections;
 
-  // Don't do anything if dragging over itself
-  if (draggedItem.id === dropItem.id && draggedItem.type === dropItem.type) {
-    return collections;
-  }
-
-  // Handle collection reordering
-  if (draggedItem.type === 'collection' && dropItem.type === 'collection') {
-    return reorderCollections(collections, draggedItem.id, dropItem.id);
-  }
-
-  // Handle folder reordering within the same collection
-  else if (draggedItem.type === 'folder' && dropItem.type === 'folder') {
-    // Make sure we have valid parentIds
-    const draggedParentId = draggedItem.parentId || '';
-    const dropParentId = dropItem.parentId || '';
-
-    // Only reorder if in the same collection
-    if (draggedParentId === dropParentId) {
-      return reorderFolders(collections, draggedParentId, draggedItem.id, dropItem.id);
+  switch (draggedItem.type) {
+    case "collection":
+      return reorderCollections(collections, draggedItem.id, dropItem.id);
+    case "folder":
+      return reorderFolders(collections, draggedItem.parentId ?? "", draggedItem.id, dropItem.id);
+    case "svg": {
+      const [collectionId, folderId] = (draggedItem.parentId ?? "").split(":");
+      return collectionId && folderId
+        ? reorderSvgs(collections, collectionId, folderId, draggedItem.id, dropItem.id)
+        : collections;
     }
   }
-
-  // Handle SVG reordering within the same folder
-  else if (draggedItem.type === 'svg' && dropItem.type === 'svg') {
-    // Make sure we have valid parentIds
-    const draggedParentId = draggedItem.parentId || '';
-    const dropParentId = dropItem.parentId || '';
-
-    // Only reorder if in the same folder
-    if (draggedParentId === dropParentId) {
-      const collectionId = draggedParentId.split(':')[0];
-      const folderId = draggedParentId.split(':')[1];
-
-      if (collectionId && folderId) {
-        return reorderSvgs(collections, collectionId, folderId, draggedItem.id, dropItem.id);
-      }
-    }
-  }
-
-  return collections;
 };

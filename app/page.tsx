@@ -10,14 +10,14 @@ export default function Home() {
       <CollectionSidebar />
 
       <div className="flex-1 flex flex-col">
-        <header className="border-b dark:border-gray-800 p-4">
-          <h1 className="text-xl font-bold">SVG Downloader</h1>
+        <header className="border-b dark:border-gray-800 p-4 pl-16">
+          <h1 className="text-xl font-bold">SVG Tools</h1>
         </header>
 
         <main className="flex-1 p-8 overflow-y-auto">
           <div className="max-w-3xl mx-auto">
             <p className="text-center text-gray-600 dark:text-gray-300 mb-8">
-              Paste your SVG code, preview it, and download it as a file
+              Paste or open an SVG, preview it, optimise it, and download it as SVG, PNG, JPG or WebP
             </p>
 
             <SvgEditor />
@@ -25,7 +25,7 @@ export default function Home() {
         </main>
 
         <footer className="p-4 text-center text-gray-500 text-sm border-t dark:border-gray-800">
-          SVG Downloader Tool - Paste, Preview, Download, and Save to Collections
+          SVG Tools: paste, preview, optimise, export, and save to collections
         </footer>
       </div>
     </div>

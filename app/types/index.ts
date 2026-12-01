@@ -4,6 +4,7 @@ export type SVGItem = {
   name: string;
   svgCode: string;
   createdAt: number;
+  updatedAt?: number;
   sortOrder: number;
 };
 
@@ -11,7 +12,6 @@ export type Folder = {
   id: string;
   name: string;
   items: SVGItem[];
-  subFolders: Folder[];
   isOpen: boolean;
   sortOrder: number;
 };
@@ -28,4 +28,11 @@ export type DragItem = {
   type: 'collection' | 'folder' | 'svg';
   id: string;
   parentId?: string;
+};
+
+/** Where a saved SVG lives, so it can be updated after being loaded into the editor */
+export type SvgLocation = {
+  collectionId: string;
+  folderId: string;
+  itemId: string;
 };

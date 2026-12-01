@@ -1,14 +1,15 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useMemo, useState } from "react";
 import {
-  validateSvg as validateSvgUtil,
+  validateSvg,
   downloadSvg,
   downloadRaster,
   loadExampleSvg,
   withExtension,
   RasterFormat,
 } from "../utils/svgUtils";
+import { useToast } from "./ToastContext";
 
 export type DownloadFormat = "svg" | RasterFormat;
 
@@ -30,37 +31,28 @@ export const SvgContext = createContext<SvgContextType | undefined>(undefined);
 export const SvgProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [svgCode, setSvgCode] = useState("");
   const [fileName, setFileName] = useState("image.svg");
-  const [isValidSvg, setIsValidSvg] = useState(true);
-  const [validationMessage, setValidationMessage] = useState("");
+  const { notify } = useToast();
 
-  // Validate SVG whenever code changes
-  useEffect(() => {
-    const { isValid, message } = validateSvgUtil(svgCode);
-    setIsValidSvg(isValid);
-    setValidationMessage(message);
-  }, [svgCode]);
+  const { isValid: isValidSvg, message: validationMessage } = useMemo(() => validateSvg(svgCode), [svgCode]);
 
-  // SVG actions
   const handleDownload = async (format: DownloadFormat = "svg", scale = 1) => {
     try {
       if (format === "svg") {
-        await downloadSvg(svgCode, withExtension(fileName, "svg"), isValidSvg);
+        downloadSvg(svgCode, withExtension(fileName, "svg"), isValidSvg);
       } else {
         await downloadRaster(svgCode, fileName, format, scale);
       }
     } catch (error) {
-      console.error("Download failed:", error);
+      notify(error instanceof Error ? error.message : "Download failed", "error");
     }
   };
 
   const loadExample = async () => {
     try {
-      const exampleSvg = await loadExampleSvg();
-      setSvgCode(exampleSvg);
-      setFileName('example.svg');
-    } catch (error) {
-      console.error('Failed to load example:', error);
-      alert('Failed to load example SVG');
+      setSvgCode(await loadExampleSvg());
+      setFileName("example.svg");
+    } catch {
+      notify("Failed to load example SVG", "error");
     }
   };
 
@@ -73,14 +65,10 @@ export const SvgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSvgCode,
     setFileName,
     handleDownload,
-    loadExample
+    loadExample,
   };
 
-  return (
-    <SvgContext.Provider value={value}>
-      {children}
-    </SvgContext.Provider>
-  );
+  return <SvgContext.Provider value={value}>{children}</SvgContext.Provider>;
 };
 
 // Custom hook to use the SVG context

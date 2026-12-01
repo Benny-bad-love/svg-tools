@@ -1,9 +1,13 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { FolderIcon, ChevronRightIcon, ChevronDownIcon, PlusIcon, XMarkIcon, TrashIcon, ChevronLeftIcon, DragHandleIcon } from './Icons';
+import { FolderIcon, ChevronRightIcon, ChevronDownIcon, PlusIcon, XMarkIcon, TrashIcon, ChevronLeftIcon, DragHandleIcon, PencilIcon } from './Icons';
 import { useCollections } from "../context/CollectionsContext";
 import { useSvg } from "../context/SvgContext";
+import { useToast } from "../context/ToastContext";
+import { usePersistentState } from "../hooks/usePersistentState";
+import { SvgImage } from "./SvgImage";
+import { InlineRename } from "./InlineRename";
 
 export const CollectionSidebar: React.FC = () => {
   const {
@@ -12,26 +16,33 @@ export const CollectionSidebar: React.FC = () => {
     activeFolder,
     draggedItem,
     dragOverItem,
+    loadedItem,
     setActiveCollection,
     setActiveFolder,
     addCollection,
     removeCollection,
+    renameCollection,
     toggleCollectionOpen,
     addFolder,
     removeFolder,
+    renameFolder,
     toggleFolderOpen,
     saveSvgToFolder,
     loadSvgFromFolder,
     removeSvgFromFolder,
+    renameSvg,
     setDraggedItem,
     setDragOverItem,
     handleItemDrop
   } = useCollections();
 
   const { svgCode, fileName, isValidSvg } = useSvg();
+  const { notify } = useToast();
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarWidth, setSidebarWidth] = useState(288);
+  const [sidebarOpen, setSidebarOpen] = usePersistentState("sidebarOpen", true);
+  const [sidebarWidth, setSidebarWidth] = usePersistentState("sidebarWidth", 288);
+  // id of the collection, folder or SVG currently being renamed
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
 
@@ -66,7 +77,7 @@ export const CollectionSidebar: React.FC = () => {
         }
       }
     },
-    [isResizing]
+    [isResizing, setSidebarWidth]
   );
 
   useEffect(() => {
@@ -94,27 +105,15 @@ export const CollectionSidebar: React.FC = () => {
 
   const handleSaveSvg = (collectionId: string, folderId: string) => {
     if (!svgCode.trim() || !isValidSvg) {
-      alert("Please enter valid SVG code first");
+      notify("Please enter valid SVG code first", "error");
       return;
     }
-    saveSvgToFolder(collectionId, folderId, fileName, svgCode);
-    alert(`SVG saved to collection!`);
+    saveSvgToFolder(collectionId, folderId, fileName.trim() || "untitled.svg", svgCode);
   };
 
   const handleDragStart = (e: React.DragEvent, type: 'collection' | 'folder' | 'svg', id: string, parentId?: string) => {
     if (e.currentTarget instanceof HTMLElement) {
       e.currentTarget.classList.add('dragging');
-
-      if (type === 'svg') {
-        try {
-          const svgEl = e.currentTarget.querySelector('div[dangerouslySetInnerHTML]');
-          if (svgEl) {
-            e.dataTransfer.setDragImage(svgEl, 20, 20);
-          }
-        } catch {
-          console.log('Could not set custom drag image');
-        }
-      }
     }
 
     setIsDragging(true);
@@ -230,7 +229,7 @@ export const CollectionSidebar: React.FC = () => {
 
       <div
         ref={sidebarRef}
-        className={`h-screen flex flex-shrink-0 transition-all duration-100 ${isResizing ? '!duration-0' : ''}`}
+        className={`sticky top-0 h-screen flex flex-shrink-0 transition-all duration-100 ${isResizing ? '!duration-0' : ''}`}
         style={{ width: sidebarOpen ? `${sidebarWidth}px` : '0px' }}
       >
         <aside
@@ -292,9 +291,7 @@ export const CollectionSidebar: React.FC = () => {
             )}
 
             <div className="space-y-2">
-              {collections
-                .sort((a, b) => a.sortOrder - b.sortOrder)
-                .map(collection => (
+              {collections.map(collection => (
                 <div
                   key={collection.id}
                   className={`border rounded-lg overflow-hidden ${
@@ -353,7 +350,16 @@ export const CollectionSidebar: React.FC = () => {
                       ) : (
                         <ChevronRightIcon className="w-4 h-4 mr-1" />
                       )}
-                      <span className="font-medium">{collection.name}</span>
+                      {renamingId === collection.id ? (
+                        <InlineRename
+                          value={collection.name}
+                          onSave={(name) => renameCollection(collection.id, name)}
+                          onDone={() => setRenamingId(null)}
+                          className="flex-1 font-medium"
+                        />
+                      ) : (
+                        <span className="font-medium">{collection.name}</span>
+                      )}
                     </div>
                     <div className="flex items-center space-x-1">
                       <button
@@ -366,6 +372,16 @@ export const CollectionSidebar: React.FC = () => {
                         title="Add folder"
                       >
                         <PlusIcon className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRenamingId(collection.id);
+                        }}
+                        className="p-1 rounded-full hover:bg-gray-300 dark:hover:bg-gray-700"
+                        title="Rename collection"
+                      >
+                        <PencilIcon className="w-4 h-4" />
                       </button>
                       <button
                         onClick={(e) => {
@@ -426,9 +442,7 @@ export const CollectionSidebar: React.FC = () => {
                         <p className="text-sm text-gray-500 italic">No folders yet</p>
                       ) : (
                         <div className="space-y-2">
-                          {collection.folders
-                            .sort((a, b) => a.sortOrder - b.sortOrder)
-                            .map(folder => (
+                          {collection.folders.map(folder => (
                             <div
                               key={folder.id}
                               className={`ml-2 drag-target ${
@@ -470,7 +484,16 @@ export const CollectionSidebar: React.FC = () => {
                                     <ChevronRightIcon className="w-3 h-3 mr-1" />
                                   )}
                                   <FolderIcon className="w-4 h-4 mr-1 text-yellow-500" />
-                                  <span className="text-sm">{folder.name}</span>
+                                  {renamingId === folder.id ? (
+                                    <InlineRename
+                                      value={folder.name}
+                                      onSave={(name) => renameFolder(collection.id, folder.id, name)}
+                                      onDone={() => setRenamingId(null)}
+                                      className="flex-1"
+                                    />
+                                  ) : (
+                                    <span className="text-sm">{folder.name}</span>
+                                  )}
                                 </div>
 
                                 <div className="flex items-center space-x-1">
@@ -486,6 +509,16 @@ export const CollectionSidebar: React.FC = () => {
                                       Save
                                     </button>
                                   )}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setRenamingId(folder.id);
+                                    }}
+                                    className="p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700"
+                                    title="Rename folder"
+                                  >
+                                    <PencilIcon className="w-3 h-3" />
+                                  </button>
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
@@ -514,13 +547,11 @@ export const CollectionSidebar: React.FC = () => {
                                   {folder.items.length === 0 ? (
                                     <p className="text-xs text-gray-500 italic col-span-2">No SVGs saved yet</p>
                                   ) : (
-                                    folder.items
-                                      .sort((a, b) => a.sortOrder - b.sortOrder)
-                                      .map(item => (
+                                    folder.items.map(item => (
                                       <div
                                         key={item.id}
                                         className={`drag-target aspect-square relative border rounded p-1 cursor-pointer ${
-                                          svgCode === item.svgCode
+                                          loadedItem?.itemId === item.id
                                             ? "border-blue-300 dark:border-blue-600 bg-blue-50 dark:bg-blue-900/10"
                                             : "hover:bg-gray-100 dark:hover:bg-gray-800"
                                         } ${
@@ -529,7 +560,6 @@ export const CollectionSidebar: React.FC = () => {
                                         data-type="svg"
                                         draggable={true}
                                         onDragStart={(e) => {
-                                          console.log('SVG drag start');
                                           e.stopPropagation();
                                           handleDragStart(e, 'svg', item.id, `${collection.id}:${folder.id}`);
                                         }}
@@ -549,44 +579,49 @@ export const CollectionSidebar: React.FC = () => {
                                           e.stopPropagation();
                                           handleDrop(e);
                                         }}
-                                        onMouseDown={(e) => {
-                                          if (e.button === 0) {
-                                            const isHandle = (e.target as HTMLElement).closest('.drag-handle') !== null;
-                                            const isDelBtn = (e.target as HTMLElement).closest('.delete-btn') !== null;
-
-                                            if (!isHandle && !isDelBtn) {
-                                              console.log('SVG mousedown (not on handle)');
-                                            }
-                                          }
-                                        }}
                                         onClick={(e) => {
                                           const isHandle = (e.target as HTMLElement).closest('.drag-handle') !== null;
                                           const isDelBtn = (e.target as HTMLElement).closest('.delete-btn') !== null;
 
-                                          if (!isHandle && !isDelBtn && !isDragging) {
-                                            console.log('SVG click - loading:', item.id);
+                                          if (!isHandle && !isDelBtn && !isDragging && renamingId !== item.id) {
                                             loadSvgFromFolder(item, collection.id, folder.id);
-                                          } else {
-                                            console.log('SVG click ignored - on handle, delete btn, or during drag');
                                           }
                                         }}
                                       >
                                         <div
                                           className="drag-handle absolute top-1 left-1 cursor-move opacity-30 hover:opacity-100 z-10 bg-white/70 dark:bg-gray-800/70 rounded-full p-0.5"
                                           title="Drag to reorder"
-                                          onMouseDown={(e) => {
-                                            e.stopPropagation();
-                                            console.log('Drag handle mousedown');
-                                          }}
+                                          onMouseDown={(e) => e.stopPropagation()}
                                         >
                                           <DragHandleIcon className="w-3 h-3" />
                                         </div>
 
-                                        <div
-                                          className="w-full h-full flex items-center justify-center bg-white dark:bg-gray-800 overflow-hidden"
-                                          dangerouslySetInnerHTML={{ __html: item.svgCode }}
-                                        ></div>
-                                        <p className="text-xs mt-1 truncate">{item.name}</p>
+                                        <div className="w-full h-full flex items-center justify-center bg-checker rounded-sm overflow-hidden">
+                                          <SvgImage
+                                            svgCode={item.svgCode}
+                                            alt={item.name}
+                                            className="max-w-full max-h-full object-contain"
+                                          />
+                                        </div>
+                                        {renamingId === item.id ? (
+                                          <InlineRename
+                                            value={item.name}
+                                            onSave={(name) => renameSvg(collection.id, folder.id, item.id, name)}
+                                            onDone={() => setRenamingId(null)}
+                                            className="w-full mt-1 text-xs"
+                                          />
+                                        ) : (
+                                          <p
+                                            className="text-xs mt-1 truncate"
+                                            title="Double-click to rename"
+                                            onDoubleClick={(e) => {
+                                              e.stopPropagation();
+                                              setRenamingId(item.id);
+                                            }}
+                                          >
+                                            {item.name}
+                                          </p>
+                                        )}
 
                                         <button
                                           onClick={(e) => {

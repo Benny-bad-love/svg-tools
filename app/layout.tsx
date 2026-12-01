@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SVG Downloader - Paste and Download SVG Files",
-  description: "A simple tool to paste SVG code and download it as a file",
+  title: "SVG Tools",
+  description: "Paste, preview, optimise and export SVGs as SVG, PNG, JPG or WebP, and keep them in collections",
 };
 
 export default function RootLayout({
